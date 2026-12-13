@@ -5,5 +5,8 @@ exclude_paths:
 detectors:
   LongParameterList:
     enabled: false
+  TooManyStatements:
+    exclude:
+      - OmniLoader::Kinds::YAML#parse
   UnusedParameters:
     enabled: false
