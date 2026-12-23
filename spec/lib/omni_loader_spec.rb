@@ -13,4 +13,17 @@ RSpec.describe OmniLoader do
       expect(described_class.loader.tag).to eq("omni_loader")
     end
   end
+
+  describe ".new" do
+    it "answers a container" do
+      expect(described_class.new).to be_a(OmniLoader::Container)
+    end
+
+    it "uses custom container" do
+      loader = described_class.new Hash
+      loader[:test] = "test"
+
+      expect(loader).to eq(test: "test")
+    end
+  end
 end

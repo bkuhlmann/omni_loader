@@ -16,4 +16,6 @@ module OmniLoader
       loader.tag == File.basename(__FILE__, ".rb")
     end
   end
+
+  def self.new(container = Container) = container.new
 end
