@@ -2,11 +2,24 @@
 :toclevels: 5
 :figure-caption!:
 
+:dry_monads_link: link:https://dry-rb.org/gems/dry-monads[Dry Monads]
+:environment_link: link:https://docs.ruby-lang.org/en/master/ENV.html[Environment]
+:etcher_link: link:https://alchemists.io/projects/etcher[Etcher]
+:hash_link: link:https://docs.ruby-lang.org/en/master/Hash.html[Hash]
+:json_link: link:https://docs.ruby-lang.org/en/master/JSON.html[JSON]
+:yaml_link: link:https://docs.ruby-lang.org/en/master/YAML.html[YAML]
+
 = Omni Loader
+
+Omni Loader is a single object that allows you to parse and load multiple data formats (i.e. INI, JSON, TOML, YAML, and more) as a hash for use within your application. This includes the default kinds supported by this gem or custom kinds of your own.
 
 toc::[]
 
 == Features
+
+* Supports common data formats: {environment_link}, {hash_link}, {json_link}, and {yaml_link}.
+* Supports your own custom data formats.
+* Pairs well with and is used by {etcher_link}.
 
 == Requirements
 
@@ -45,6 +58,465 @@ require "omni_loader"
 ----
 
 == Usage
+
+Getting started only requires creating a new instance:
+
+[source,ruby]
+----
+loader = OmniLoader.new
+----
+
+By default, a loader is empty which allows you to register _only_ what you need. For example, if you only need environment support, you can register as follows:
+
+[source,ruby]
+----
+loader.register :environment
+----
+
+Once registered, you can use as follows:
+
+[source,ruby]
+----
+loader[:environment].call
+
+# Truncated for brevity.
+# Success({"editor" => "sublime", "histsize" => "10000"})
+----
+
+You are not limited to only registering and loading your environment. Several other kinds can be registered as well.
+
+=== Register
+
+Registering the kinds of loaders you want to use only requires the kind with optional source content to load from. Here's an example using all of the defaults provided by this gem:
+
+[source,ruby]
+----
+loader = OmniLoader.new
+                   .register(:environment)
+                   .register(:hash, with: {one: 1, two: 2})
+                   .register(:json, with: Pathname("demo.json"))
+                   .register(:yaml, with: Pathname("demo.yaml"))
+----
+
+Each of the above is:
+
+. Loading your environment, via `ENV`, as a hash.
+. Loading `{one: 1, two: 2}` as a hash.
+. Loading JSON content from `demo.json` as a hash.
+. Loading YAML content from `demo.yaml` as a hash.
+
+You can also register any of the default loaders via a string, symbol, or class. For example, each of the following registers the same JSON default implementation multiple times:
+
+[source,ruby]
+----
+loader = OmniLoader.new
+                   .register(:json)
+                   .register("json")
+                   .register(OmniLoader::Kinds::JSON)
+----
+
+The above illustrates the syntax supported. In practice, you wouldn't do this since using a symbol is preferred but there's nothing stopping you from using a string or class if you like.
+
+==== As
+
+When registering, you can use the `as` keyword to give your loader a unique name. By default, when registering a default loader, the name is the same as the kind. Example:
+
+[source,ruby]
+----
+loader = OmniLoader.new
+loader.register :json
+loader.to_h
+
+# {
+#   "json" => #<OmniLoader::Kinds::JSON:0x00000001220037a0 @default=nil, @fallback={}>
+# }
+----
+
+For a custom kind, the name will be a UUID. Example:
+
+[source,ruby]
+----
+custom = Struct.new :demo
+loader = OmniLoader.new
+loader.register custom
+loader.to_h
+
+# {
+#   "ddd9c9b4-387d-450a-93a4-757e8840f42a" => #<Struct:#<Class:0x0000000122890e00>:0x00000ad0
+    demo = nil
+  >
+# }
+----
+
+To change any of this behavior, use `as`:
+
+[source,ruby]
+----
+loader = OmniLoader.new
+loader.register :json, as: :demo
+loader.to_h
+
+# {
+#   "demo" => #<OmniLoader::Kinds::JSON:0x0000000123f3b900 @fallback={}, @default=nil>
+# }
+----
+
+⚠️ Please note that once you've registered a loader with a unique name, attempting to register another loader with the same name will be ignored.
+
+==== With
+
+When registering, you can use the `with` keyword to supply initial content to your loader. Example:
+
+[source,ruby]
+----
+loader = OmniLoader.new
+loader.register :json, as: :demo, with: {one: 1, two: 2}.to_json
+loader[:demo].call
+
+# Success({"one" => 1, "two" => 2})
+----
+
+=== Resolve
+
+Once you've registered a loader, you can resolve a couple ways:
+
+[source,ruby]
+----
+loader = OmniLoader.new
+loader.register :hash
+
+# Long
+loader.resolve :hash
+# #<OmniLoader::Kinds::Hash:0x000000012644da40 @default={}>
+
+# Short
+loader[:hash]
+# #<OmniLoader::Kinds::Hash:0x000000012644da40 @default={}>
+----
+
+The _short_ version is the preferred way to resolve a loader. Once you've resolved the loader you can call it as follows:
+
+[source,ruby]
+----
+loader[:demo].call
+# Success({})
+----
+
+In this case, we didn't provide any content for the loader to load so we get `Success` with an empty hash. Calling the loader will always answer a {dry_monads_link} `Success` or `Failure`. Here's an example of a failure when calling a loader that isn't defined:
+
+[source,ruby]
+----
+loader[:bogus].call
+# Failure("Unregistered loader: bogus.")
+----
+
+=== Remove
+
+You can always remove a previously registered loader by it's unique name. Example:
+
+[source,ruby]
+----
+loader = OmniLoader.new
+loader.register :json
+loader.remove :json
+loader.to_h
+
+# {}
+----
+
+You can also chain multiple removals together since messaging `+#remove+` answers the current loader. The ability to remove a loader is especially handy in a testing environment where you might need to temporarily remove a loader or don't need a specific loader for testing purposes. Lastly, removing with an unknown name will, gracefully, be ignored.
+
+=== Container
+
+When initializing your loader, the default `OmniLoader::Container` is used to register and resolve loaders. If this default behavior is not desired, you can pass in a custom container that adheres to the same Object API. Example:
+
+[source,ruby]
+----
+class Custom < OmniLoader::Container
+  # Implementation tweaks go here.
+end
+
+loader = OmniLoader.new(Custom)
+----
+
+The above allows you to customize behavior further if desired.
+
+=== Conversions
+
+You can convert to an array or hash. Each is detailed below.
+
+==== Array
+
+To convert to an array, use `+#to_a+` as follows:
+
+[source,ruby]
+----
+loader = OmniLoader.new
+loader.to_a
+
+# []
+
+loader.register :json
+loader.to_a
+
+# [
+#   #<OmniLoader::Kinds::JSON:0x0000000122ce50e0 @fallback={}, @default=nil>
+# ]
+----
+
+==== Hash
+
+To convert to a hash, use `+#to_h+` as follows:
+
+[source,ruby]
+----
+loader = OmniLoader.new
+loader.to_h
+
+# {}
+
+loader.register :json
+loader.to_h
+
+# {
+#   "json" => #<OmniLoader::Kinds::JSON:0x0000000122d6b000 @fallback={}, @default=nil>
+# }
+----
+
+=== Kinds
+
+The following details each of the default kinds supported by this gem along with how to create and register you own kind of loader when the defaults are not enough.
+
+==== Environment
+
+Use `:environment` to load data from your {environment_link}. By default, this object wraps `ENV` and uses downcased keys to answer associated values. Examples:
+
+*With Default*
+
+[source,ruby]
+----
+loader = OmniLoader.new
+loader.register :environment
+loader[:environment].call
+
+# Truncated for brevity.
+# Success({"editor" => "sublime", "histsize" => "10000"})
+----
+
+*With Content*
+
+[source,ruby]
+----
+loader = OmniLoader.new
+loader.register :environment, with: {"EDITOR" => "sublime"}
+loader[:environment].call
+
+# Success({"editor" => "sublime")
+----
+
+*With Override*
+
+[source,ruby]
+----
+loader = OmniLoader.new
+loader.register :environment
+loader[:environment].call({"EDITOR" => "sublime"})
+
+# Success({"editor" => "sublime")
+----
+
+==== Hash
+
+Use `:hash` to load data from a custom {hash_link}. By default, this object echos back what you provide. _An empty hash is answered when nothing is provided_. Examples:
+
+*With Default*
+
+[source,ruby]
+----
+loader = OmniLoader.new
+loader.register :hash
+loader[:hash].call
+
+# Success({})
+----
+
+*With Content*
+
+[source,ruby]
+----
+loader = OmniLoader.new
+loader.register :hash, with: {"one" => 1, "two" => 2}
+loader[:hash].call
+
+# Success({"one" => 1, "two" => 2})
+----
+
+*With Override*
+
+[source,ruby]
+----
+loader = OmniLoader.new
+loader.register :hash
+loader[:hash].call({"one" => 1, "two" => 2})
+
+# Success({"one" => 1, "two" => 2})
+----
+
+==== JSON
+
+Use `:json` to load data from {json_link} a path or string content. Examples:
+
+*With Default*
+
+[source,ruby]
+----
+loader = OmniLoader.new
+loader.register :json
+loader[:json].call
+
+# Failure("Invalid content: NilClass. Use Pathname or String.")
+----
+
+*With Pathname Content*
+
+[source,ruby]
+----
+loader = OmniLoader.new
+loader.register :json, with: Pathname("demo.json")
+loader[:json].call
+
+# Success({})
+----
+
+*With String Content*
+
+[source,ruby]
+----
+loader = OmniLoader.new
+loader.register :json, with: {"one" => 1, "two" => 2}.to_json
+loader[:json].call
+
+# Success({"one" => 1, "two" => 2})
+----
+
+*With Override (content can be a Pathname or a String)*
+
+[source,ruby]
+----
+loader = OmniLoader.new
+loader.register :json
+loader[:json].call({"one" => 1, "two" => 2}.to_json)
+
+# Success({"one" => 1, "two" => 2})
+----
+
+*With Fallback*
+
+[source,ruby]
+----
+loader = OmniLoader.new
+loader.register :json, with: Pathname("bogus.json"), fallback: {safe: :demo}
+loader[:json].call
+
+# Success({safe: :demo})
+----
+
+💡 Use a custom fallback in situations where you need data for a missing or empty content. By default, this is an empty hash unless you provide otherwise.
+
+==== YAML
+
+Use `:yaml` to load data from {yaml_link} a path or string content. Examples:
+
+*With Default*
+
+[source,ruby]
+----
+loader = OmniLoader.new
+loader.register :yaml
+loader[:yaml].call
+
+# Failure("Invalid content: NilClass. Use Pathname or String.")
+----
+
+*With Pathname Content*
+
+[source,ruby]
+----
+loader = OmniLoader.new
+loader.register :yaml, with: Pathname("demo.yaml")
+loader[:yaml].call
+
+# Success({})
+----
+
+*With String Content*
+
+[source,ruby]
+----
+loader = OmniLoader.new
+loader.register :yaml, with: {"one" => 1, "two" => 2}.to_yaml
+loader[:yaml].call
+
+# Success({"one" => 1, "two" => 2})
+----
+
+*With Override (content can be a Pathname or a String)*
+
+[source,ruby]
+----
+loader = OmniLoader.new
+loader.register :yaml
+loader[:yaml].call({"one" => 1, "two" => 2}.to_yaml)
+
+# Success({"one" => 1, "two" => 2})
+----
+
+*With Fallback*
+
+[source,ruby]
+----
+loader = OmniLoader.new
+loader.register :yaml, with: Pathname("bogus.yaml"), fallback: {safe: :demo}
+loader[:yaml].call
+
+# Success({safe: :demo})
+----
+
+💡 Use a custom fallback in situations where you need data for a missing or empty content. By default, this is an empty hash unless you provide otherwise.
+
+==== Custom
+
+You can always create your own custom loader. The only requirement is your loader _must_ respond to `#call` and answer a monad with a `Hash` for content which means you can use a class, method, lambda, or proc. Here's an example of creating a custom loader, registering, and using it:
+
+Use the following guidelines when implementing a custom loader:
+
+* Must inherit from `OmniLoader::Kinds::Base`.
+* Must initialize with a `with` keyword parameter that can be `nil` or an empty hash depending on your needs. Use keyword parameters to customize further which can be used when registering the loader.
+* Must respond to `#call` with an optional positional `content` parameter that defaults to `default` as set by the initializer. The `content` value must always take precedence over the `default` value. This allows runtime customization especially when you don't have the all of the necessary data available during initialization.
+* All loaders must answer a {dry_monads_link} `Result` which can be either a `Success` or `Failure`.
+
+Example:
+
+[source,ruby]
+----
+# Loads environment attributes with optional filtering.
+class Demo < OmniLoader::Kinds::Base
+  def initialize with: ENV, only: []
+    @only = only
+    super(with:)
+  end
+
+  def call(content = default) = Success content.slice(*only).transform_keys(&:downcase)
+
+  private
+
+  attr_reader :only
+end
+----
+
+As you can see, there is little effort required to implement and customize as desired.
+
+💡 When adding additional keywords to `+#initialize+`, ensure `super` is messaged last because the superclass will freeze your instance.
 
 == Development
 
