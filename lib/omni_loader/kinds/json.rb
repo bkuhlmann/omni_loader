@@ -1,28 +1,20 @@
 # frozen_string_literal: true
 
-require "core"
 require "json"
 
 module OmniLoader
   module Kinds
     # Loads YAML attributes.
     class JSON < Base
-      def initialize with: nil, fallback: Core::EMPTY_HASH
-        @fallback = fallback
-        super(with:)
-      end
-
       def call content = default
         case content
           when Pathname then load content
           when String then parse content
-          else Failure "Invalid content: #{content.class}. Use Pathname or String."
+          else Success fallback
         end
       end
 
       private
-
-      attr_reader :fallback
 
       def load path
         parse path.read

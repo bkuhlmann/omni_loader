@@ -36,6 +36,14 @@ RSpec.describe OmniLoader::Kinds::YAML do
       expect(kind.call(temp_dir)).to be_success({})
     end
 
+    it "answers fallback when nil" do
+      expect(kind.call(nil)).to be_success({})
+    end
+
+    it "answers fallback with unknown object" do
+      expect(kind.call(Object.new)).to be_success({})
+    end
+
     it "fails with empty file" do
       expect(kind.call(path.touch)).to be_failure(
         "Invalid content: nil, empty, or malformed. Using fallback."
@@ -94,10 +102,6 @@ RSpec.describe OmniLoader::Kinds::YAML do
       expect(kind.call(content)).to be_failure(
         "Invalid syntax. (<unknown>): invalid trailing UTF-8 octet at line 1 column 1."
       )
-    end
-
-    it "fails with unknown type" do
-      expect(kind.call(nil)).to be_failure("Invalid content: NilClass. Use Pathname or String.")
     end
   end
 end

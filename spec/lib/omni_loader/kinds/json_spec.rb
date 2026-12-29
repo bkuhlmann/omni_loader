@@ -42,6 +42,14 @@ RSpec.describe OmniLoader::Kinds::JSON do
       expect(kind.call(temp_dir)).to be_success({})
     end
 
+    it "answers fallback when nil" do
+      expect(kind.call(nil)).to be_success({})
+    end
+
+    it "answers fallback with unknown object" do
+      expect(kind.call(Object.new)).to be_success({})
+    end
+
     it "fails with empty file" do
       expect(kind.call(path.touch)).to be_failure(%(Invalid content: "".))
     end
@@ -69,10 +77,6 @@ RSpec.describe OmniLoader::Kinds::JSON do
     it "fails with invalid payload encoding" do
       content = "{\"name\":\"caf\xE9\"}".dup.force_encoding Encoding::US_ASCII
       expect(kind.call(content)).to be_failure(%(Invalid encoding: "\\"\\\\xE9\\" on US-ASCII".))
-    end
-
-    it "fails with unknown type" do
-      expect(kind.call(nil)).to be_failure("Invalid content: NilClass. Use Pathname or String.")
     end
   end
 end
