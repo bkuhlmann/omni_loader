@@ -11,6 +11,11 @@ RSpec.describe OmniLoader::Kinds::Base do
       expect(kind.inspect).to include("@default=:test")
     end
 
+    it "assigns fallback" do
+      kind = described_class.new fallback: {test: :example}
+      expect(kind.inspect).to include("@fallback={test: :example}")
+    end
+
     it "is frozen" do
       expect(kind.frozen?).to be(true)
     end

@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "core"
 require "dry/monads"
 
 module OmniLoader
@@ -8,8 +9,9 @@ module OmniLoader
     class Base
       include Dry::Monads[:result]
 
-      def initialize with: nil
+      def initialize with: nil, fallback: Core::EMPTY_HASH
         @default = with
+        @fallback = fallback
         freeze
       end
 
@@ -20,7 +22,7 @@ module OmniLoader
 
       protected
 
-      attr_reader :default
+      attr_reader :default, :fallback
     end
   end
 end
