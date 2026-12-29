@@ -374,7 +374,7 @@ loader = OmniLoader.new
 loader.register :json
 loader[:json].call
 
-# Failure("Invalid content: NilClass. Use Pathname or String.")
+# Success({})
 ----
 
 *With Pathname Content*
@@ -435,7 +435,7 @@ loader = OmniLoader.new
 loader.register :yaml
 loader[:yaml].call
 
-# Failure("Invalid content: NilClass. Use Pathname or String.")
+# Success({})
 ----
 
 *With Pathname Content*
