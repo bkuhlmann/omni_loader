@@ -26,7 +26,7 @@ RSpec.describe OmniLoader::Kinds::Base do
       expectation = proc { kind.call }
 
       expect(&expectation).to raise_error(
-        NoMethodError,
+        AbstractMethodError,
         "`OmniLoader::Kinds::Base#call [[:opt, :content]]` must be implemented."
       )
     end

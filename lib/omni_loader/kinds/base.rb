@@ -16,7 +16,7 @@ module OmniLoader
       end
 
       def call content = default
-        fail NoMethodError,
+        fail AbstractMethodError,
              "`#{self.class}##{__method__} #{method(__method__).parameters}` must be implemented."
       end
 
